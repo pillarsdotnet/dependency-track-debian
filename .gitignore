@@ -1,0 +1,23 @@
+# Upstream payload, fetched and verified by debian/orig-source.sh rather than
+# committed. Three directories because the orig carries three: the server
+# with its 237 dependency jars, the frontend bundle, and upstream's own
+# bills of material.
+/apiserver/
+/frontend/
+/sbom/
+
+# The orig tarball itself, 86 MB of it, written beside the source tree by
+# debian/orig-source.sh. Committing it would put upstream's binaries in this
+# repository's history, which is the thing debian/upstream/checksums exists
+# to make unnecessary.
+/*.orig.tar.*
+
+# debhelper build products
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/staged/
+/debian/dependency-track-apiserver/
+/debian/dependency-track-frontend/
+/debian/*.substvars
+/debian/*.debhelper.log

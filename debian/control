@@ -1,0 +1,81 @@
+Source: dependency-track
+Section: admin
+# NO Priority FIELD: policy 4.7.3 stopped recommending one that only repeats
+# the default, and dpkg has supplied "optional" since 1.22.13.
+Maintainer: Robert August Vincent II <pillarsdotnet@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+# For debian/orig-source.sh, which runs before the build: curl to fetch the
+# release assets, ca-certificates for the TLS it does that over, unzip for
+# the frontend bundle, which upstream ships as a zip and not a tarball, and
+# python3 to read the release metadata and upstream's own checksum file.
+ ca-certificates,
+ curl,
+ python3,
+ unzip,
+Standards-Version: 4.7.0
+Homepage: https://dependencytrack.org/
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/pillarsdotnet/dependency-track-debian.git
+Vcs-Browser: https://github.com/pillarsdotnet/dependency-track-debian
+
+# WHY PACKAGE THIS AT ALL, when upstream's own answer is a container image.
+# This estate ran it from a tarball unpacked into /opt by a role, which left
+# an 11 MB frontend and an 86 MB server distribution owned by root and
+# described by nothing: "dpkg -S" disclaimed every path. Two costs followed
+# from that and both have bitten. The frontend's config.json is not a
+# conffile when nobody packages it, so a version bump silently rewrites it;
+# and nothing on the host can report that the installed version is behind,
+# because no package records a version at all.
+#
+# THE ARTEFACTS ARE UPSTREAM'S OWN BUILDS, not a rebuild from source.
+# Rebuilding the server would need a full Maven dependency resolution from the
+# network at build time, and the frontend a Node toolchain, which is the
+# opposite of what a package build should be; upstream's release build is also
+# the one its own testing covers. So this repackages, and the question becomes
+# how to trust the bytes - see debian/orig-source.sh, which has the best
+# answer of any repack in this estate because upstream publishes a checksum
+# file AND SLSA provenance.
+#
+# TWO BINARY PACKAGES because they are two upstream repositories, released in
+# lockstep but installed in different places and needed by different hosts: a
+# host serving the dashboard needs the frontend and a host running the
+# analysis needs the server, and today those happen to be the same host.
+# Splitting them costs nothing and stops a web server pulling in a JRE.
+Package: dependency-track-apiserver
+Architecture: all
+Depends:
+ ${misc:Depends},
+# THE JRE IS NAMED EXACTLY, not as default-jre-headless. Upstream builds the
+# jar for a current long-term release and the archive's "default" moves on a
+# different clock; naming the version means a mismatch is an apt error at
+# install time rather than an UnsupportedClassVersionError at first start.
+ openjdk-25-jre-headless,
+Description: component analysis platform, API server
+ Dependency-Track ingests CycloneDX bills of materials and continuously
+ reports which components of which projects have published vulnerabilities,
+ rather than only at build time. It is the service this estate's packages
+ upload their SBOM to.
+ .
+ This package installs the API server, upstream's own release build of the
+ executable jar, under /usr/share/dependency-track. It ships no service
+ unit and creates no account: how it is run, what it talks to and what it
+ is allowed to reach are configuration, and this estate keeps those in its
+ Ansible role rather than in the package.
+
+Package: dependency-track-frontend
+Architecture: all
+Depends:
+ ${misc:Depends},
+Description: component analysis platform, web frontend
+ Dependency-Track ingests CycloneDX bills of materials and continuously
+ reports which components of which projects have published vulnerabilities,
+ rather than only at build time.
+ .
+ This package installs the single-page application that talks to the API
+ server, as static files under /usr/share/dependency-track-frontend/dist,
+ to be served by any web server. It deliberately does NOT ship
+ static/config.json, the file naming the API server and the identity
+ provider: that is per-host configuration, it is written by this estate's
+ role, and a packaged copy would be restored over the real one at every
+ upgrade.

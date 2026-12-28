@@ -1,0 +1,15 @@
+version=4
+
+# TWO REPOSITORIES RELEASED IN LOCKSTEP, and uscan can only watch one. The
+# server is watched because it is the component whose version the dashboard
+# follows; debian/orig-source.sh fetches both from the one version argument,
+# so a notification here is a notification for both.
+#
+# A NOTIFIER, NOT A FETCHER. Nothing in this estate lets uscan download:
+# debian/orig-source.sh does that, because the bytes have to be checked
+# three ways before they become an orig tarball, and uscan checks none of
+# them. Run "uscan --report --safe" to ask what upstream has published.
+opts=\
+filenamemangle=s%.*/(\d\S+)\.tar\.gz%dependency-track-$1.tar.gz% \
+ https://github.com/DependencyTrack/dependency-track/tags \
+ (?:.*?/)?v?(\d[\d.]*)\.tar\.gz debian uupdate

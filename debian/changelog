@@ -1,0 +1,13 @@
+dependency-track (5.2.3-1) stonking; urgency=medium
+
+  * Initial packaging, so the fleet installs the component analysis platform
+    from apt rather than from a tarball unpacked into /opt by a role.
+  * Ships upstream's own release artefacts, verified against upstream's
+    checksums.txt, GitHub's published per-asset digest, and a pin committed
+    in debian/upstream/checksums.
+  * Ships upstream's own CycloneDX bills of material under /usr/share/doc,
+    which no scan can reconstruct from a fat jar or a minified bundle.
+  * Deliberately ships no service unit, no account and no config.json: those
+    are configuration and stay in this estate's Ansible role.
+
+ -- Robert August Vincent II <pillarsdotnet@gmail.com>  Mon, 28 Dec 2026 18:30:00 -0500

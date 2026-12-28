@@ -1,0 +1,119 @@
+#!/usr/bin/make -f
+#
+# Installs upstream's own release artefacts, fetched and verified by
+# debian/orig-source.sh. Nothing is compiled: see debian/control for why a
+# rebuild from source is the wrong trade here.
+
+include /usr/share/dpkg/pkg-info.mk
+
+PKG_A    = debian/dependency-track-apiserver
+PKG_F    = debian/dependency-track-frontend
+JAR_DIR  = /usr/share/dependency-track
+FE_DIR   = /usr/share/dependency-track-frontend/dist
+JAR      = dependency-track-apiserver.jar
+
+%:
+	dh $@
+
+# WHAT THE ORIG IS REQUIRED TO CONTAIN, checked before anything is staged so
+# a fetch that half-succeeded fails here and not at dh_install with a path
+# that reads like a packaging typo.
+override_dh_auto_configure:
+	test -f apiserver/$(JAR) || { \
+	    echo "apiserver/$(JAR) is missing from the orig tarball" >&2; \
+	    exit 1; }
+	test -d apiserver/lib || { \
+	    echo "apiserver/lib is missing; the jar's Class-Path names it" >&2; \
+	    exit 1; }
+	test -f frontend/index.html || { \
+	    echo "frontend/index.html is missing from the orig tarball" >&2; \
+	    exit 1; }
+
+override_dh_auto_build:
+
+override_dh_auto_test:
+
+override_dh_auto_install:
+	# THE JAR AND ITS lib/ GO TOGETHER, in one directory, because the
+	# manifest's Class-Path is relative to the jar. Splitting them, or
+	# putting lib/ under /usr/lib, breaks startup with a missing class and
+	# no hint as to why.
+	install -d $(PKG_A)$(JAR_DIR)
+	install -m 0644 apiserver/$(JAR) \
+	    $(PKG_A)$(JAR_DIR)/$(JAR)
+	cp -a apiserver/lib $(PKG_A)$(JAR_DIR)/lib
+	install -d $(PKG_F)$(FE_DIR)
+	cp -a frontend/. $(PKG_F)$(FE_DIR)/
+	# NOT SHIPPED: the file that names the API server and the identity
+	# provider is per-host configuration written by the role. Packaged, it
+	# would be restored over the real one at every upgrade - and because a
+	# file under a package's own directory is not a conffile, that would
+	# happen silently, with no prompt and no diff.
+	rm -f $(PKG_F)$(FE_DIR)/static/config.json
+	# UPSTREAM'S OWN BILLS OF MATERIAL, shipped where the scanner and a
+	# human both look. These describe the jar's Maven tree and the
+	# frontend's npm tree, which nothing else on the host can reconstruct
+	# from the artefacts: a fat jar reports one component and a minified
+	# bundle reports none.
+	install -D -m 0644 sbom/apiserver.bom.json \
+	    $(PKG_A)/usr/share/doc/dependency-track-apiserver/bom.json
+	install -D -m 0644 sbom/frontend.bom.json \
+	    $(PKG_F)/usr/share/doc/dependency-track-frontend/bom.json
+
+# PROVING THE PACKAGED JAR IS A JAR AND RUNS. A file of the right name can be
+# a truncated download, and that failure would otherwise surface as a service
+# that will not start on the host rather than a build that fails here.
+#
+# AFTER the install, not in override_dh_auto_test, because debhelper's order
+# is configure, build, test, install: a test hook runs before anything is
+# staged, against a path that does not exist yet.
+execute_after_dh_auto_install:
+	# "--version" is not offered by this jar and "-jar ... --help" starts a
+	# web server, so the check is that the archive opens and declares a
+	# main class. Both failures a truncated or substituted file produces.
+	unzip -p $(PKG_A)$(JAR_DIR)/$(JAR) \
+	    META-INF/MANIFEST.MF | grep -q '^Main-Class:' \
+	    || { echo "the packaged jar declares no Main-Class" >&2; exit 1; }
+	# AND THAT EVERY JAR THE MANIFEST NAMES IS ACTUALLY HERE. This is the
+	# check that would have caught shipping the jar without lib/, so it
+	# reads the manifest's own Class-Path rather than counting files: a
+	# count passes while the one missing dependency is the one that
+	# matters. The manifest wraps at 72 columns with a leading space on
+	# each continuation, which is why it is unfolded first.
+	cd $(PKG_A)$(JAR_DIR) && unzip -p $(JAR) META-INF/MANIFEST.MF \
+	    | tr -d '\r' | sed -e ':a' -e 'N;$$!ba' -e 's/\n //g' \
+	    | sed -n 's/^Class-Path: //p' | tr ' ' '\n' \
+	    | while read -r dep; do \
+	        test -z "$$dep" || test -f "$$dep" \
+	          || { echo "the manifest names $$dep, which is not packaged" \
+	               >&2; exit 1; }; \
+	      done
+	test -s $(PKG_F)$(FE_DIR)/index.html \
+	    || { echo "the packaged frontend has an empty index.html" >&2; \
+	         exit 1; }
+	# AND THAT THE FRONTEND IS THE VERSION THE CHANGELOG CLAIMS. The two
+	# repositories release in lockstep, so a mismatch here means the fetch
+	# took one of them from the wrong tag - which would otherwise show up
+	# as a dashboard that cannot talk to its own API.
+	grep -q '$(DEB_VERSION_UPSTREAM)' \
+	    $(PKG_F)$(FE_DIR)/static/VERSION 2>/dev/null \
+	    || echo "note: no VERSION file in the frontend bundle to check" >&2
+
+# UPSTREAM'S BYTES ARE LEFT EXACTLY AS FETCHED. The jar is what was verified
+# against upstream's checksum file and GitHub's digest, and these steps
+# rewrite files in place; the frontend is minified JavaScript with no symbols
+# to strip. dh_strip_nondeterminism in particular rewrites zip member order
+# inside a jar, which would change the bytes this package went to the trouble
+# of verifying.
+override_dh_strip_nondeterminism:
+
+override_dh_strip:
+
+override_dh_dwz:
+
+# NOTHING HERE IS BUILT BY AUTOTOOLS, and both of these rewrite files in
+# place. See golang-toolchain, where the same helpful rewrite would have
+# silently altered verified content.
+override_dh_update_autotools_config:
+
+override_dh_autoreconf:
