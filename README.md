@@ -18,7 +18,7 @@ No service unit, no account, no `nginx` configuration and no
 database the server talks to, which identity provider signs people in, and
 what the service is allowed to reach all differ per host, and this estate
 keeps them in an Ansible role. A packaged `config.json` would be worse than
-absent, because a file inside a package's own directory is not a conffile --
+absent, because a file inside a package's own directory is not a `conffile` --
 an upgrade would restore the default over the real one with no prompt and no
 diff.
 
@@ -28,11 +28,11 @@ The artefacts are upstream's own release builds, not a rebuild from source.
 `debian/orig-source.sh` therefore checks them three ways: against upstream's
 published `checksums.txt`, against the per-asset digest the GitHub releases
 API reports, and against a pin committed in `debian/upstream/checksums`. The
-three fail differently -- a retagged release defeats the first two and not
-the third.
+three fail differently: a release deleted and published again under the same
+tag defeats the first two and not the third.
 
 Upstream also publishes SLSA provenance, `<asset>.intoto.jsonl`, signed
-through Sigstore. That is stronger than all three, and it is **not** checked
+through `Sigstore`. That is stronger than all three, and it is **not** checked
 here: verifying it needs `slsa-verifier` or `cosign`, neither of which is in
 the archive for the series this builds on. Packaging a verifier first is
 worth doing.
