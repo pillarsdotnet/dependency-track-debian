@@ -1,0 +1,16 @@
+# AN EMOJI IMAGE URL INSIDE UPSTREAM'S MINIFIED JAVASCRIPT. It is in a
+# rendered-markdown code path, and editing minified upstream output to
+# remove it would alter bytes this package verified and would be undone by
+# the next release. Worth knowing about rather than fixing here: the page
+# that renders it reaches an external host.
+dependency-track-frontend: privacy-breach-generic
+
+# UPSTREAM'S ICON FONT, carrying an embedding bit set to "editable only".
+# That restricts embedding the font into documents, which is not what
+# serving it to a browser does, and the font is upstream's own choice of
+# asset.
+dependency-track-frontend: truetype-font-prohibits-installable-embedding
+
+# No Debian bug tracker to close against: this estate publishes to its own
+# registry.
+dependency-track-frontend: initial-upload-closes-no-bugs

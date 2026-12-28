@@ -1,0 +1,24 @@
+# THE RELATIVE CLASS-PATH IS THE DESIGN, not an oversight. Upstream builds a
+# thin jar whose manifest names 237 jars under lib/, resolved against the
+# jar's own location, and both are installed in the same directory so it
+# resolves. Rewriting the manifest to absolute paths would mean altering the
+# bytes debian/orig-source.sh verified three ways. debian/rules walks this
+# very Class-Path and fails the build on any entry that is not packaged,
+# which is a stronger check than this tag's.
+dependency-track-apiserver: classpath-contains-relative-path
+
+# THREE OF UPSTREAM'S DEPENDENCIES CARRY NO CLASSES WHERE LINTIAN LOOKS, and
+# all three are upstream's own published artefacts, repackaged unchanged:
+#
+#   listenablefuture  deliberately empty, published by Google purely to
+#                     resolve a version conflict with guava
+#   okhttp, okio      multi-release jars whose classes live under
+#                     META-INF/versions, which lintian does not read
+#
+# Dropping them would break the Class-Path check in debian/rules, which is
+# the point: they are named by the manifest.
+dependency-track-apiserver: codeless-jar
+
+# No Debian bug tracker to close against: this estate publishes to its own
+# registry.
+dependency-track-apiserver: initial-upload-closes-no-bugs
