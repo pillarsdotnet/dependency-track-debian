@@ -38,11 +38,23 @@
 #
 # WHAT VERIFYING THE PROVENANCE COSTS, said plainly because it is a real
 # cost: cosign fetches Sigstore's trust root from tuf-repo-cdn.sigstore.dev,
-# so the build reaches one host it did not reach before. Measured with
-# --network=none: verification fails outright without it, because the root
-# is what the certificate chain is checked against. cosign can be pointed at
-# a mirror with "cosign initialize --mirror", which is the way to remove
-# that host later if it matters.
+# so by default the build reaches one host it did not reach before. Measured
+# with --network=none: verification fails outright without it, because the
+# root is what the certificate chain is checked against.
+#
+# SET SIGSTORE_TUF_MIRROR TO REMOVE THAT HOST. Given a base URL serving a
+# copy of the trust repository, this initialises cosign against it instead,
+# and the CDN is never contacted. Mirroring TUF weakens nothing, which is
+# the whole design: every file is signed, the client pins the root it starts
+# from, and a mirror that substitutes a file fails signature verification
+# rather than being believed - the CDN is itself such a mirror. The whole
+# repository is 30 files and 110,000 bytes.
+#
+# SIGSTORE_ROOT_VERSION and SIGSTORE_ROOT_SHA256 pin which root to start
+# from. Roots rotate - 16 existed on 2026-12-29, and 13, 14 and 15 had all
+# expired - so the version is deliberately a pin that goes stale loudly
+# rather than a "newest" that a mirror could choose for us, and the digest
+# makes the fetch tamper-evident even against our own mirror.
 #
 # Usage: debian/orig-source.sh <upstream-version>   e.g. "5.2.3"
 set -euo pipefail
@@ -142,6 +154,31 @@ check_upstream_sums() {
   echo "  matches upstream's own checksums.txt" >&2
 }
 
+# Point cosign at a mirror of the trust repository, if one was named. Runs
+# at most once; with SIGSTORE_TUF_MIRROR unset it does nothing and cosign
+# uses its own default, which is the public CDN.
+init_trust_root() {
+  test -n "${SIGSTORE_TUF_MIRROR:-}" || return 0
+  test -z "${trust_root_ready:-}" || return 0
+
+  local root="$work/sigstore-root.json"
+  local url="${SIGSTORE_TUF_MIRROR%/}/${SIGSTORE_ROOT_VERSION}.root.json"
+  echo "initialising the trust root from $url" >&2
+  curl -fsSL --max-time 120 -o "$root" "$url" || {
+    echo "FATAL: the trust mirror has no root ${SIGSTORE_ROOT_VERSION}" >&2
+    echo "       Roots rotate. Read the mirror for the newest and update" >&2
+    echo "       SIGSTORE_ROOT_VERSION and SIGSTORE_ROOT_SHA256." >&2
+    exit 1; }
+  echo "$SIGSTORE_ROOT_SHA256  $root" | sha256sum -c - >/dev/null || {
+    echo "the trust root does not match its pin:" >&2
+    echo "  fetched  $(sha256sum "$root" | cut -d" " -f1)" >&2
+    echo "  expected $SIGSTORE_ROOT_SHA256" >&2
+    exit 1; }
+
+  cosign initialize --mirror "$SIGSTORE_TUF_MIRROR" --root "$root" >&2
+  trust_root_ready=yes
+}
+
 # Verify one asset's SLSA provenance.
 #   $1 repository, $2 asset name, $3 path to the fetched asset
 verify_provenance() {
@@ -151,6 +188,8 @@ verify_provenance() {
 
   echo "verifying ${asset}'s provenance" >&2
   curl -fsSL --max-time 120 -o "$bundle" "${base}/${asset}.intoto.jsonl"
+
+  init_trust_root
 
   # NO --new-bundle-format, deliberately. The archive carries cosign 2.6.2
   # on resolute and 3.1.1 on stonking, and the flag is required by neither:

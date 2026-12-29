@@ -38,13 +38,19 @@ about bytes: it attests that a named workflow in upstream's own repository,
 at a named tag, produced this artefact. All three digest checks pass happily
 for a release an attacker published; this one does not.
 
-Two things are worth knowing about that check. It reaches
-`tuf-repo-cdn.sigstore.dev` for the `Sigstore` trust root, which is one host
-the build did not reach before -- measured with no network at all,
-verification fails outright without it. And the invocation deliberately omits
-`--new-bundle-format`, because the archive carries `cosign` 2.6.2 on one
-series and 3.1.1 on the other and neither requires the flag, so one command
-serves both legs.
+Two things are worth knowing about that check.
+
+By default it reaches `tuf-repo-cdn.sigstore.dev` for the trust root, which
+is one host the build did not reach before -- measured with no network at
+all, verification fails outright without it. Set `SIGSTORE_TUF_MIRROR` to a
+base URL serving a copy of that repository and the public host is never
+contacted; `SIGSTORE_ROOT_VERSION` and `SIGSTORE_ROOT_SHA256` pin which root
+to start from. Mirroring weakens nothing, because every file is signed and a
+mirror that substitutes one fails verification rather than being believed.
+
+And the invocation deliberately omits `--new-bundle-format`, because the
+archive carries `cosign` 2.6.2 on one series and 3.1.1 on the other and
+neither requires the flag, so one command serves both legs.
 
 ## Building
 
