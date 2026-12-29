@@ -29,14 +29,20 @@
 #     two both move if a release is deleted and re-uploaded; a committed sum
 #     does not, so a retagged release fails here rather than passing quietly.
 #
-# WHAT IS NOT CHECKED, named because the asset is right there and its absence
-# from this script should not read as an oversight: upstream also publishes
-# <asset>.intoto.jsonl, a SLSA provenance attestation signed through
-# Sigstore, which is strictly stronger than any of the above - it attests to
-# the builder, the source commit and the workflow, not merely to the bytes.
-# Verifying it needs slsa-verifier or cosign, neither of which is in the
-# archive for the series this builds on, so adopting it means packaging a
-# verifier first. Worth doing; recorded as not done.
+#   * UPSTREAM'S SLSA PROVENANCE, <asset>.intoto.jsonl, signed through
+#     Sigstore and verified with cosign since 2026-12-29. This is the
+#     strongest of the four and the only one that is not a statement about
+#     bytes: it attests that a named workflow in a named repository at a
+#     named tag produced this artefact. All three digest checks above pass
+#     happily for a release an attacker published; this one does not.
+#
+# WHAT VERIFYING THE PROVENANCE COSTS, said plainly because it is a real
+# cost: cosign fetches Sigstore's trust root from tuf-repo-cdn.sigstore.dev,
+# so the build reaches one host it did not reach before. Measured with
+# --network=none: verification fails outright without it, because the root
+# is what the certificate chain is checked against. cosign can be pointed at
+# a mirror with "cosign initialize --mirror", which is the way to remove
+# that host later if it matters.
 #
 # Usage: debian/orig-source.sh <upstream-version>   e.g. "5.2.3"
 set -euo pipefail
@@ -136,6 +142,42 @@ check_upstream_sums() {
   echo "  matches upstream's own checksums.txt" >&2
 }
 
+# Verify one asset's SLSA provenance.
+#   $1 repository, $2 asset name, $3 path to the fetched asset
+verify_provenance() {
+  local repo="$1" asset="$2" path="$3"
+  local base="https://github.com/${repo}/releases/download/${version}"
+  local bundle="$work/${asset}.intoto.jsonl"
+
+  echo "verifying ${asset}'s provenance" >&2
+  curl -fsSL --max-time 120 -o "$bundle" "${base}/${asset}.intoto.jsonl"
+
+  # NO --new-bundle-format, deliberately. The archive carries cosign 2.6.2
+  # on resolute and 3.1.1 on stonking, and the flag is required by neither:
+  # measured 2026-12-29, both versions verify this bundle with it and
+  # without, and 3.1.1 prints a deprecation warning when it is given. One
+  # invocation therefore works on both series, which is what the two legs of
+  # this build need.
+  #
+  # THE IDENTITY IS THE POINT. Without --certificate-identity-regexp cosign
+  # checks that something signed the artefact, not that upstream did; the
+  # pattern pins the signer to a workflow in upstream's own repository, and
+  # the issuer pins it to GitHub's Actions OIDC provider. Proved by making
+  # each fail on purpose: a regexp naming another repository is refused with
+  # the real SAN quoted back, and one byte appended to the artefact is
+  # refused with "provided artifact digests do not match digests in
+  # statement".
+  cosign verify-blob-attestation \
+      --bundle "$bundle" \
+      --certificate-identity-regexp \
+        "^https://github\.com/${repo}/\.github/workflows/" \
+      --certificate-oidc-issuer \
+        "https://token.actions.githubusercontent.com" \
+      --type slsaprovenance1 \
+      "$path" >&2
+  echo "  provenance verified: built by ${repo}'s own workflow" >&2
+}
+
 server_repo="DependencyTrack/dependency-track"
 front_repo="DependencyTrack/frontend"
 server_asset="dependency-track-apiserver-dist.tar.gz"
@@ -143,9 +185,11 @@ front_asset="frontend-dist.zip"
 
 fetch_asset "$server_repo" "$server_asset" "$work/$server_asset"
 check_upstream_sums "$server_repo" "$server_asset" "$work/$server_asset"
+verify_provenance "$server_repo" "$server_asset" "$work/$server_asset"
 
 fetch_asset "$front_repo" "$front_asset" "$work/$front_asset"
 check_upstream_sums "$front_repo" "$front_asset" "$work/$front_asset"
+verify_provenance "$front_repo" "$front_asset" "$work/$front_asset"
 
 # Upstream's own bills of material, one per repository, fetched to distinct
 # names because both assets are called bom.json. The server's IS named in

@@ -9,7 +9,14 @@ Build-Depends:
 # release assets, ca-certificates for the TLS it does that over, unzip for
 # the frontend bundle, which upstream ships as a zip and not a tarball, and
 # python3 to read the release metadata and upstream's own checksum file.
+#
+# cosign verifies upstream's SLSA provenance. It is in universe on both
+# series this builds for - 2.6.2 on resolute, 3.1.1 on stonking - which is
+# why nothing had to be packaged for this; slsa-verifier, the alternative,
+# is in neither. The two versions take the same invocation: see the note in
+# debian/orig-source.sh.
  ca-certificates,
+ cosign,
  curl,
  python3,
  unzip,

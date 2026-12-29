@@ -24,18 +24,27 @@ diff.
 
 ## How the bytes are trusted
 
-The artefacts are upstream's own release builds, not a rebuild from source.
-`debian/orig-source.sh` therefore checks them three ways: against upstream's
-published `checksums.txt`, against the per-asset digest the GitHub releases
-API reports, and against a pin committed in `debian/upstream/checksums`. The
-three fail differently: a release deleted and published again under the same
-tag defeats the first two and not the third.
+The artefacts are upstream's own release builds, not a rebuild from source,
+so `debian/orig-source.sh` checks them four ways.
 
-Upstream also publishes SLSA provenance, `<asset>.intoto.jsonl`, signed
-through `Sigstore`. That is stronger than all three, and it is **not** checked
-here: verifying it needs `slsa-verifier` or `cosign`, neither of which is in
-the archive for the series this builds on. Packaging a verifier first is
-worth doing.
+Three are digest checks, and they fail differently: upstream's published
+`checksums.txt`, the per-asset digest the GitHub releases API reports, and a
+pin committed in `debian/upstream/checksums`. A release deleted and published
+again under the same tag defeats the first two and not the third.
+
+The fourth is upstream's SLSA provenance, `<asset>.intoto.jsonl`, verified
+with `cosign` since 2026-12-29. It is the only one that is not a statement
+about bytes: it attests that a named workflow in upstream's own repository,
+at a named tag, produced this artefact. All three digest checks pass happily
+for a release an attacker published; this one does not.
+
+Two things are worth knowing about that check. It reaches
+`tuf-repo-cdn.sigstore.dev` for the `Sigstore` trust root, which is one host
+the build did not reach before -- measured with no network at all,
+verification fails outright without it. And the invocation deliberately omits
+`--new-bundle-format`, because the archive carries `cosign` 2.6.2 on one
+series and 3.1.1 on the other and neither requires the flag, so one command
+serves both legs.
 
 ## Building
 
