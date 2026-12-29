@@ -234,7 +234,12 @@ cp -a "$front_src/." "$payload/frontend/"
 cp "$work/apiserver.bom.json" "$payload/sbom/apiserver.bom.json"
 cp "$work/frontend.bom.json" "$payload/sbom/frontend.bom.json"
 
-orig="$here/../dependency-track_${version}.orig.tar.gz"
+# TWO LEVELS UP, not one: the orig belongs beside the source tree rather than
+# inside it, which is both dpkg's convention and where .forgejo/build-check
+# looks for it. One level up builds cleanly by hand and fails in CI with
+# "apiserver/... is missing from the orig tarball", because the tarball was
+# written where nothing unpacks it. Measured 2026-12-28.
+orig="$here/../../dependency-track_${version}.orig.tar.gz"
 tar --create --gzip --file "$orig" \
   --directory "$work" "dependency-track-${version}"
 echo "wrote $(basename "$orig")" >&2
